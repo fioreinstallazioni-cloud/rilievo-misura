@@ -158,8 +158,11 @@
     }, 20000);
   }
 
+  /* modo: 'overwrite' riscrive il file (solo dove chi usa l'app ha detto «correggo quello»); 'nuovo' lo crea e, se il nome è già preso da un file
+     diverso, NON lo tocca e risponde «occupato»; 'add' lo crea e, se il nome è preso, lascia che Dropbox aggiunga « (1)». Nessuno dei tre perde un file
+     senza che sia stato chiesto. */
   function carica(path, dati, modo, tk) {
-    var arg = { path: path, mode: modo === 'overwrite' ? 'overwrite' : 'add', autorename: modo !== 'overwrite', mute: true };
+    var arg = { path: path, mode: modo === 'overwrite' ? 'overwrite' : 'add', autorename: modo === 'add', mute: true };
     return fetchT('https://content.dropboxapi.com/2/files/upload', {
       method: 'POST',
       headers: { 'Authorization': 'Bearer ' + tk, 'Content-Type': 'application/octet-stream', 'Dropbox-API-Arg': asciiSafe(JSON.stringify(arg)) },
@@ -170,6 +173,7 @@
         if (r.status === 401) throw errore('token', 'Token scaduto');
         if (r.status === 429 || r.status >= 500) throw errore('rete', 'Dropbox occupato (' + r.status + '), riprovo più tardi');
         if (r.status === 409 && /insufficient_space/.test(t)) throw errore('dropbox', 'Dropbox è pieno: libera spazio');
+        if (r.status === 409 && /conflict/.test(t)) throw errore('occupato', 'Su Dropbox c\'è già un file con questo nome: ' + path.split('/').pop());
         throw errore('dropbox', 'Dropbox ha rifiutato il file (' + r.status + '): ' + t.slice(0, 200));
       });
     });
@@ -215,6 +219,72 @@
     }).then(function (d) {
       return (d.entries || []).filter(function (e) { return e['.tag'] === 'folder'; }).map(function (e) { return e.name; });
     });
+  }
+
+  /* ── il nome dei file di un rilievo su Dropbox (dalla 3.6) ───────────────
+     Il primo rilievo di un cliente in un giorno si chiama Rilievo_<Cliente>_<data>.pdf, dati_<Cliente>_<data>.json e Foto_<Cliente>_<data>/.
+     Se nella cartella uno di quei tre nomi c'è già, il rilievo nuovo prende _2, poi _3…, lo STESSO numero su tutti e tre: chi legge (la macchina
+     dei preventivi) ricava il PDF dal nome del dati_*.json. Il numero si sceglie qui, al momento del caricamento, guardando la cartella vera:
+     vale anche senza linea al momento del salvataggio e anche se il primo rilievo l'ha mandato un altro telefono. */
+  function baseNumero(base, n) { return n > 1 ? base + '_' + n : base; }
+  function nomiRilievo(b) { return ['Rilievo_' + b + '.pdf', 'dati_' + b + '.json', 'Foto_' + b]; }
+  /* «…/dati_Rossi_2026-11-27_2.json» → «Rossi_2026-11-27_2» */
+  function baseDaPercorso(p) {
+    var n = String(p || '').split('/').pop();
+    var m = n.match(/^(?:Rilievo_|dati_)(.+)\.(?:pdf|json)$/i);
+    return m ? m[1] : '';
+  }
+  /* i nomi (minuscoli) di file e cartelle dentro una cartella; se la cartella non c'è ancora, nessuno */
+  function nomiInCartella(path, tk) {
+    var nomi = {};
+    function pagina(r) {
+      if (r.status === 409) return r.text().then(function (t) { if (/not_found/.test(t)) return nomi; throw errore('dropbox', 'Non riesco a leggere la cartella su Dropbox (409)'); });
+      if (r.status === 401) throw errore('token', 'Token scaduto');
+      if (!r.ok) throw errore(r.status === 429 || r.status >= 500 ? 'rete' : 'dropbox', 'Non riesco a leggere la cartella su Dropbox (' + r.status + ')');
+      return r.json().then(function (d) {
+        (d.entries || []).forEach(function (e) { nomi[String(e.name || '').toLowerCase()] = true; });
+        if (d.has_more && d.cursor) return chiamaApi('https://api.dropboxapi.com/2/files/list_folder/continue', { cursor: d.cursor }, tk.v).then(pagina);
+        return nomi;
+      });
+    }
+    var prima = function () { return chiamaApi('https://api.dropboxapi.com/2/files/list_folder', { path: path, recursive: false, limit: 2000 }, tk.v).then(pagina); };
+    return prima().catch(function (e) {
+      if (e.code !== 'token') throw e;
+      return token(true).then(function (nuovo) { tk.v = nuovo; return prima(); });
+    });
+  }
+  /* il primo numero libero: nessuno dei tre nomi del rilievo esiste già nella cartella */
+  function scegliBase(cartella, base, tk) {
+    return nomiInCartella(cartella, tk).then(function (nomi) {
+      for (var n = 1; n < 1000; n++) {
+        var b = baseNumero(base, n);
+        if (!nomiRilievo(b).some(function (x) { return nomi[x.toLowerCase()]; })) return { base: b, numero: n };
+      }
+      throw errore('dropbox', 'Troppi rilievi con lo stesso nome in questa cartella');
+    });
+  }
+  /* Questo rilievo è già stato mandato (o è già in coda) in questa cartella? Lo chiede la pagina prima di rimetterlo in coda.
+     { tipo: 'nuovo' } oppure { tipo: 'gia', dove: 'dropbox'|'coda', quando, impronta, versione, aggiorna }: `aggiorna` dice su quali file
+     riscrivere SE chi usa l'app risponde «correggo quello» ({ percorsi, base, numero }); è null se di quel rilievo non è ancora salito niente. */
+  function pianoInvio(prec, codaPrec, cartella) {
+    if (codaPrec && codaPrec.cartella === cartella) {
+      var ag = codaPrec.aggiorna || null, percorsi = {};
+      if (ag) Object.keys(ag.percorsi || {}).forEach(function (k) { percorsi[k] = ag.percorsi[k]; });
+      (codaPrec.files || []).forEach(function (f) { if (f.fatto && f.risultato) percorsi[f.chiave || f.nome] = f.risultato; });
+      var b = ag ? ag.base : (codaPrec.baseDecisa || (codaPrec.schema === 2 ? '' : baseDaPercorso(((codaPrec.files || [])[0] || {}).path)));
+      var haFile = Object.keys(percorsi).length > 0;
+      var inCoda = { tipo: 'gia', dove: 'coda', quando: codaPrec.createdAt, impronta: codaPrec.impronta || '', versione: codaPrec.versione,
+               aggiorna: (b && (ag || haFile || codaPrec.baseDecisa)) ? { percorsi: percorsi, base: b, numero: ag ? ag.numero : (codaPrec.numero || 1) } : null };
+      if (!inCoda.aggiorna) { var giu = suDropbox(); if (giu) inCoda.aggiorna = giu.aggiorna; }   // in coda non è salito niente, ma una versione di prima è già su Dropbox
+      return inCoda;
+    }
+    return suDropbox() || { tipo: 'nuovo' };
+    function suDropbox() {
+      if (!(prec && prec.cartella === cartella && prec.percorsi && (prec.percorsi.json || prec.percorsi.pdf))) return null;
+      var bb = prec.nomeBase || baseDaPercorso(prec.percorsi.json || prec.percorsi.pdf);
+      return { tipo: 'gia', dove: 'dropbox', quando: prec.inviatoIl, impronta: prec.impronta || '', versione: prec.versione,
+               aggiorna: bb ? { percorsi: prec.percorsi, base: bb, numero: prec.numero || 1 } : null };
+    }
   }
 
   /* ── avviso alla macchina (solo lead) ───────────────────────────────── */
@@ -323,22 +393,49 @@
             return aggiornaInvio(it.id, { stato: 'invio', errore: null }).then(function () {
               annuncia({ tipo: 'invio', id: it.id });
               var j = 0;
+              /* dove va un file e come: le voci di prima della 3.6 portano già percorso e modo; dalla 3.6 il nome si decide qui */
+              function dove(f) {
+                if (it.schema !== 2) return { path: f.path, modo: f.modo };
+                var gia = it.aggiorna && it.aggiorna.percorsi && it.aggiorna.percorsi[f.chiave];
+                if (gia) return { path: gia, modo: 'overwrite' };          // «correggo quello»: il file che questo stesso rilievo aveva già caricato
+                return { path: it.cartella + '/' + f.pre + (it.aggiorna ? it.aggiorna.base : it.baseDecisa) + f.post, modo: 'nuovo' };
+              }
+              function nome() {
+                if (it.schema !== 2 || it.aggiorna || it.baseDecisa) return Promise.resolve();
+                return scegliBase(it.cartella, it.base, tk).then(function (s) { it.baseDecisa = s.base; it.numero = s.numero; return salvaVoce(it); });
+              }
               function file() {
                 if (j >= it.files.length) return null;
                 var f = it.files[j++];
                 if (f.fatto) return file();
-                return caricaConRinnovo(f.path, f.dati, f.modo, tk).then(function (res) {
+                var d = dove(f);
+                return caricaConRinnovo(d.path, f.dati, d.modo, tk).catch(function (e) {
+                  if (e.code !== 'occupato') throw e;
+                  /* il nome è stato preso da un altro rilievo fra l'elenco e il caricamento: se di questo non è ancora salito niente si
+                     sceglie un altro numero; altrimenti si lascia che Dropbox aggiunga « (1)». Mai sopra il file che c'è. */
+                  var niente = !it.aggiorna && !it.files.some(function (x) { return x.fatto; });
+                  if (niente && (it.cambiNome || 0) < 3) {
+                    it.cambiNome = (it.cambiNome || 0) + 1; it.baseDecisa = null;
+                    return nome().then(function () { return caricaConRinnovo(dove(f).path, f.dati, 'nuovo', tk); });
+                  }
+                  return caricaConRinnovo(d.path, f.dati, 'add', tk);
+                }).then(function (res) {
                   f.fatto = true; f.risultato = res && res.path_display; f.dati = null; // i byte non servono più
                   return salvaVoce(it).then(file);
                 });
               }
-              return file();
+              return nome().then(file);
             }).then(function () {
               var percorsi = {};
               it.files.forEach(function (f) { percorsi[f.chiave || f.nome] = f.risultato || f.path; });
               return togliVoce(it).then(function (esitoTogli) {
                 var patch = { inviatoIl: Date.now(), cartella: it.cartella, percorsi: percorsi, versione: it.versione, errore: null, tentativi: 0,
                               cliente: it.cliente || '', destType: eLead(it) ? 'lead' : 'commessa', avvisoDovuto: eLead(it) };
+                if (it.schema === 2) {   // con che nome è finito su Dropbox (serve a «correggo quello» e a dirlo a chi usa l'app)
+                  patch.nomeBase = it.aggiorna ? it.aggiorna.base : it.baseDecisa;
+                  patch.numero = it.aggiorna ? (it.aggiorna.numero || 1) : (it.numero || 1);
+                  patch.impronta = it.impronta || '';
+                }
                 patch.stato = esitoTogli === 'sostituita' ? 'in_coda' : 'inviato';
                 return aggiornaInvio(it.id, patch);
               }).then(function () {
@@ -379,7 +476,7 @@
   root.DFStore = { openDB: openDB, store: store, kvGet: kvGet, kvSet: kvSet, STORES: STORES };
   root.DFDropbox = {
     cfg: cfg, setCfg: setCfg, collegato: collegato, token: token, scambiaCodice: scambiaCodice,
-    elencoCartelle: elencoCartelle, metadati: metadati, scarica: scarica, svuotaCoda: svuotaCoda, aggiornaInvio: aggiornaInvio, annuncia: annuncia, avvisiDaRiprovare: avvisiDaRiprovare,
+    elencoCartelle: elencoCartelle, metadati: metadati, scarica: scarica, svuotaCoda: svuotaCoda, pianoInvio: pianoInvio, baseDaPercorso: baseDaPercorso, aggiornaInvio: aggiornaInvio, annuncia: annuncia, avvisiDaRiprovare: avvisiDaRiprovare,
     canale: function () { return canale; }
   };
 })(typeof self !== 'undefined' ? self : this);

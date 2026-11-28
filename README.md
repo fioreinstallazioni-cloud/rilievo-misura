@@ -18,9 +18,45 @@ blu DF `#2F6FD0`).
     `Foto_<Cliente>_<data>/` con disegni e foto in JPG (si può spegnere dalle impostazioni).
   - **Senza linea** il rilievo va in coda e parte **da solo** appena torna internet
     (all'apertura dell'app, al ritorno della linea, ogni minuto; su Android anche ad app chiusa).
-  - Se lo rimandi dopo una modifica, i file su Dropbox vengono **aggiornati**, non duplicati.
+  - **Un secondo rilievo dello stesso cliente resta accanto al primo**: se quel nome c'è già prende `_2`, poi `_3`
+    (vedi «Novità della 3.6.0»). Se rimandi un rilievo già salvato dopo averlo cambiato, l'app chiede se è una
+    correzione o un altro rilievo: senza quella risposta non riscrive mai un file.
 - **PDF** crea un vero file PDF (anche offline) da condividere su WhatsApp/email o salvare.
 - Tasto «indietro» del telefono: chiude la finestra aperta invece di uscire dall'app.
+
+## Novità della 3.6.0: un secondo rilievo non sovrascrive più il primo
+
+Il 27/11/2026 un rilievo già salvato è stato cambiato e rimandato, e su Dropbox ha preso il posto del primo
+(la 3.5.0 riscriveva PDF, dati e foto sugli stessi nomi, e le foto di due rilievi dello stesso giorno finivano
+nella stessa cartella). Da questa versione:
+
+- **Il nome.** Il primo rilievo di un cliente in un giorno si chiama come sempre: `Rilievo_<Cliente>_<data>.pdf`,
+  `dati_<Cliente>_<data>.json`, `Foto_<Cliente>_<data>/`. Se nella cartella uno di quei tre nomi c'è già, il
+  rilievo nuovo prende `_2`, poi `_3`, **lo stesso numero su tutti e tre**: `Rilievo_<Cliente>_<data>_2.pdf`,
+  `dati_<Cliente>_<data>_2.json`, `Foto_<Cliente>_<data>_2/`.
+- **Quando si sceglie il numero.** Al momento del caricamento, guardando la cartella vera su Dropbox (`scegliBase`
+  in `dbx.js`): vale anche se il rilievo è stato salvato senza linea e anche se il primo l'ha mandato un altro
+  telefono. Se la cartella non si riesce a leggere il rilievo resta in coda, non parte alla cieca.
+- **Rilievo già salvato, cambiato e rimandato.** L'app chiede «Hai corretto una misura?» oppure «È un altro
+  rilievo dello stesso cliente?». *Correggo quello* riscrive i file che quel rilievo aveva già caricato, e solo
+  quelli. *È un altro rilievo* lo salva accanto col numero nuovo e gli dà un id nuovo, così per la macchina dei
+  preventivi è una pratica nuova; sul telefono resta il rilievo nuovo, il primo resta su Dropbox (o in coda, se
+  non era ancora partito). Se non è cambiato niente la domanda non compare.
+- **Mai sopra un file senza che sia stato chiesto.** Un file nuovo sale con `mode: add` senza rinomina: se nel
+  frattempo il nome è stato preso, l'app sceglie un altro numero; se una parte del rilievo era già salita lascia
+  che Dropbox aggiunga « (1)». `overwrite` si usa solo dopo «Correggo quello», sui percorsi di quel rilievo.
+- **Cosa si vede**: «Salvato su Dropbox ✓ … · rilievo n. 2» dopo l'invio, nel riquadro dello stato e nell'archivio.
+- **Chi legge quei file** (non va toccato niente): il workflow n8n «DF Rilievo — Caricato» e `lavora.py` sul VPS
+  accettano qualsiasi `dati_*.json` nella cartella del lead e leggono il percorso che manda l'app; «c'è il lead
+  di X» prende il `dati_*.json` modificato per ultimo e ricava il PDF dal nome dei dati (per questo il numero
+  dev'essere lo stesso); il DDT dalla commessa prende la data più alta nel nome e, a pari data, l'ultimo in
+  ordine alfabetico, cioè quello col numero.
+- I rilievi mandati con le versioni di prima si riconoscono lo stesso (dal percorso salvato nella voce `invii`);
+  una voce rimasta in coda dalla 3.5 parte come prima.
+- Nella voce `invii`: `nomeBase` (il nome con cui è finito su Dropbox), `numero`, `impronta` (per capire se da
+  allora è cambiato). Nella voce `outbox`: `schema: 2`, `base`, `baseDecisa`, `aggiorna`.
+- Prova senza browser: `node prove/banco-nome.js` (dbx.js vero, memoria e Dropbox finti che rispettano `mode` e
+  `autorename`; nomi inventati).
 
 ## Novità della 3.5.0: avviso alla macchina per il preventivo
 
@@ -136,7 +172,7 @@ A gennaio cambia l'anno della cartella in *Impostazioni → Cartella delle comme
 ## Pubblicare una versione nuova
 
 I file dell'app restano in copia sul telefono: perché i telefoni prendano la versione nuova bisogna
-cambiare il numero di versione **in tutti questi punti** (cerca `3.4.0`):
+cambiare il numero di versione **in tutti questi punti** (cerca il numero di adesso, `3.6.0`):
 
 - `sw.js` → `VERSIONE` e i `?v=` nella lista `FILE_APP` e in `importScripts`
 - `index.html` → i `?v=` di `app.css`, `dbx.js`, `tecnico.js`, `app.js`
@@ -152,7 +188,8 @@ Alla prima apertura con linea l'app mostra «Nuova versione pronta → Aggiorna 
 | `app.css` | la grafica (token del sito) |
 | `app.js` | il modulo, le schede per tipologia, disegni/foto, mappa, PDF, archivio |
 | `tecnico.js` | il disegno tecnico «a parti»: catalogo dei modelli, frontale, pianta, quote |
-| `dbx.js` | memoria del telefono (IndexedDB) e coda d'invio a Dropbox (usato anche dal service worker) |
+| `dbx.js` | memoria del telefono (IndexedDB), coda d'invio a Dropbox e nome dei file (usato anche dal service worker) |
+| `prove/` | i banchi di prova senza browser: `banco-nome.js`, `banco-avviso.js`, `banco-rubrica.js` |
 | `sw.js` | service worker: app offline, mappe già viste, invio in background |
 | `vendor/` | jsPDF 2.5.1, Leaflet 1.9.4 e SheetJS 0.18.5 (lettura della rubrica Excel) in locale |
 | `fonts/` | Inter e Chakra Petch in locale |

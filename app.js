@@ -9,7 +9,7 @@
 (function () {
 'use strict';
 
-var VERSIONE_APP = '3.5.0';
+var VERSIONE_APP = '3.6.0';
 var BASE_PREDEFINITA = '/Ufficio/COMMESSE/Commesse Installazioni 2026';
 var COMMESSE_PREDEFINITE = [
   'C47-SIRYUS SRL', 'C46-Mes group', 'C45-Tonino Russo', 'C44-Teatro Bracco', 'C35-Tecno3-Telai',
@@ -742,6 +742,8 @@ function aggiornaRiepilogoStato() {
 }
 /* l'avviso alla macchina è partito per la versione caricata? */
 function macchinaAvvisata(inv) { return !!(inv && inv.stato === 'inviato' && inv.avvisoMacchina === 'ok' && inv.avvisoVersione === inv.versione); }
+/* « · rilievo n. 2» quando su Dropbox il rilievo ha preso un numero (ce n'era già uno di quel cliente con quella data) */
+function numeroRilievo(inv) { return inv && inv.numero > 1 ? ' · rilievo n. ' + inv.numero : ''; }
 function statoInvio(r, inv) {
   if (!inv || !inv.stato) return { cls: 'tag-bozza', testo: 'Bozza sul telefono', dett: 'Salvata in automatico', breve: 'Bozza' };
   if (inv.stato === 'in_coda') return { cls: 'tag-coda', testo: 'In attesa di linea', dett: 'Parte da solo appena c\'è internet', breve: 'In attesa di linea' };
@@ -749,7 +751,7 @@ function statoInvio(r, inv) {
   if (inv.stato === 'errore') return { cls: 'tag-errore', testo: 'Invio non riuscito', dett: inv.errore || '', breve: 'Errore' };
   if (inv.stato === 'inviato') {
     if (r && inv.versione && r.updatedAt > inv.versione + 1500) return { cls: 'tag-mod', testo: 'Modificato dopo l\'invio', dett: 'Rimandalo per aggiornare Dropbox', breve: 'Da rimandare' };
-    return { cls: 'tag-ok', testo: 'Su Dropbox ✓', dett: quando(inv.inviatoIl) + (macchinaAvvisata(inv) ? ' · Preventivo: la macchina ci lavora' : ''), breve: 'Su Dropbox' };
+    return { cls: 'tag-ok', testo: 'Su Dropbox ✓', dett: quando(inv.inviatoIl) + numeroRilievo(inv) + (macchinaAvvisata(inv) ? ' · Preventivo: la macchina ci lavora' : ''), breve: 'Su Dropbox' };
   }
   return { cls: 'tag-bozza', testo: 'Bozza', dett: '', breve: 'Bozza' };
 }
@@ -1962,35 +1964,60 @@ function jsonPerDropbox(base) {
   if (S.cantiereDiverso && S.latCantiere && S.lngCantiere) d.mappe.cantiere = { lat: S.latCantiere, lng: S.lngCantiere, preciso: S.fonteCoordCantiere === 'mappa', google: linkGoogle(S.latCantiere, S.lngCantiere), apple: linkApple(S.latCantiere, S.lngCantiere) };
   return JSON.stringify(d, null, 2);
 }
-function mettiInCoda() {
+/* L'impronta del rilievo com'è adesso: serve a capire se, da quando è stato mandato, è cambiato qualcosa. */
+function impronta(d) {
+  var s = JSON.stringify(d), h = 2166136261;
+  for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return s.length + ':' + (h >>> 0).toString(36);
+}
+/* Prima di rimettere in coda un rilievo già mandato (o già in coda) e poi cambiato, si chiede: è una correzione o un altro rilievo?
+   Senza questa risposta l'app non riscrive mai un file su Dropbox. Torna { modo: 'nuovo' | 'aggiorna' | 'altro', piano } oppure null (annullato). */
+function decidiInvio() {
+  var base = cartellaDestinazione();
+  return Promise.all([db().get('invii', rec.id), db().get('outbox', rec.id)]).then(function (r) {
+    var p = DFDropbox.pianoInvio(r[0], r[1], base);
+    if (p.tipo === 'nuovo') return { modo: 'nuovo' };
+    var cambiato = p.impronta ? p.impronta !== impronta(S) : rec.updatedAt > (p.versione || 0) + 1500;
+    if (!cambiato) return { modo: 'aggiorna', piano: p };
+    var inCoda = p.dove === 'coda';
+    return dialogo({
+      titolo: inCoda ? 'Questo rilievo è già in coda' : 'Questo rilievo è già su Dropbox',
+      testo: 'L\'hai salvato ' + esc(quando(p.quando)) + ' e da allora è cambiato.<br><b>Hai corretto una misura?</b> Aggiorno quello.<br>' +
+        '<b>È un altro rilievo dello stesso cliente?</b> Lo salvo accanto con un numero in più, e il primo non si tocca.',
+      azioni: [{ v: null, t: 'Annulla' }, { v: 'aggiorna', t: 'Correggo quello' }, { v: 'altro', t: 'È un altro rilievo', cls: 'btn-primary' }]
+    }).then(function (v) { return v ? { modo: v, piano: p } : null; });
+  });
+}
+/* «È un altro rilievo»: quello che c'è sullo schermo diventa un rilievo nuovo, con un suo id (per la macchina è una pratica nuova). Quello di
+   prima sul telefono non c'è più com'era (è stato cambiato): resta la sua copia su Dropbox, o la sua voce in coda che parte per conto suo. */
+function separaRilievo() {
+  var vecchio = rec.id;
+  var nr = { id: nuovoId(), createdAt: Date.now(), updatedAt: Date.now(), data: S };
+  return db().put('rilievi', nr).then(function () { return db().del('rilievi', vecchio); }).then(function () { rec = nr; return kvSet('aperto', nr.id); });
+}
+function mettiInCoda(scelta) {
   var base = cartellaDestinazione(), nb = nomeBase();
-  return Promise.all([creaPdf(), db().get('invii', rec.id), db().get('outbox', rec.id)]).then(function (r) {
-    var pdf = r[0], prec = r[1], codaPrec = r[2];
-    return pdf.arrayBuffer().then(function (pdfBytes) {
-      var giaFatti = {};
-      if (codaPrec && codaPrec.cartella === base) codaPrec.files.forEach(function (f) { if (f.fatto && f.risultato) giaFatti[f.chiave] = f.risultato; });
-      var percorsiPrec = (prec && prec.cartella === base && prec.percorsi) || {};
-      var file = function (chiave, nome, dati, sempreSovrascrivi) {
-        var gia = giaFatti[chiave] || percorsiPrec[chiave];
-        return { chiave: chiave, nome: nome, path: gia || (base + '/' + nome), modo: (gia || sempreSovrascrivi) ? 'overwrite' : 'add', dati: dati, fatto: false };
-      };
-      var files = [file('pdf', 'Rilievo_' + nb + '.pdf', pdfBytes), file('json', 'dati_' + nb + '.json', new TextEncoder().encode(jsonPerDropbox(base)).buffer)];
-      if (imp.fotoJpg !== false) {
-        S.items.forEach(function (it, i) {
-          var P = 'Pos' + String(i + 1).padStart(2, '0');
-          var media = [[it.tecnico, P + '_disegno_tecnico'], [it.disegno, P + '_disegno']].concat(it.foto.map(function (m, j) { return [m, P + '_foto' + (j + 1)]; }));
-          if (haCassonetto(it)) media = media.concat([[it.cas.disegno, P + '_cassonetto_disegno']]).concat(it.cas.foto.map(function (m, j) { return [m, P + '_cassonetto_foto' + (j + 1)]; }));
-          media.forEach(function (x) {
-            var src = mediaSrc(x[0]); if (!src || src.indexOf('data:image/') !== 0) return;
-            var est = src.indexOf('data:image/png') === 0 ? '.png' : '.jpg';
-            files.push(file('foto:' + x[1], 'Foto_' + nb + '/' + x[1] + est, dataUrlInBytes(src), true));
-          });
+  return creaPdf().then(function (pdf) { return pdf.arrayBuffer(); }).then(function (pdfBytes) {
+    /* il nome vero (con _2, _3 se serve) lo sceglie dbx.js al caricamento: qui ogni file dice solo cosa viene prima e dopo il nome del rilievo */
+    var file = function (chiave, pre, post, dati) { return { chiave: chiave, pre: pre, post: post, dati: dati, fatto: false }; };
+    var files = [file('pdf', 'Rilievo_', '.pdf', pdfBytes), file('json', 'dati_', '.json', new TextEncoder().encode(jsonPerDropbox(base)).buffer)];
+    if (imp.fotoJpg !== false) {
+      S.items.forEach(function (it, i) {
+        var P = 'Pos' + String(i + 1).padStart(2, '0');
+        var media = [[it.tecnico, P + '_disegno_tecnico'], [it.disegno, P + '_disegno']].concat(it.foto.map(function (m, j) { return [m, P + '_foto' + (j + 1)]; }));
+        if (haCassonetto(it)) media = media.concat([[it.cas.disegno, P + '_cassonetto_disegno']]).concat(it.cas.foto.map(function (m, j) { return [m, P + '_cassonetto_foto' + (j + 1)]; }));
+        media.forEach(function (x) {
+          var src = mediaSrc(x[0]); if (!src || src.indexOf('data:image/') !== 0) return;
+          var est = src.indexOf('data:image/png') === 0 ? '.png' : '.jpg';
+          files.push(file('foto:' + x[1], 'Foto_', '/' + x[1] + est, dataUrlInBytes(src)));
         });
-      }
-      var voce = { id: rec.id, cliente: S.cliente, destType: (S.destType === 'commessa' && S.destCommessa) ? 'commessa' : 'lead', cartella: base, createdAt: Date.now(), versione: rec.updatedAt, files: files, tentativi: 0 };
-      return db().put('outbox', voce).then(function () {
-        return DFDropbox.aggiornaInvio(rec.id, { stato: 'in_coda', richiestoIl: Date.now(), cartella: base, errore: null });
       });
+    }
+    var voce = { id: rec.id, schema: 2, cliente: S.cliente, destType: (S.destType === 'commessa' && S.destCommessa) ? 'commessa' : 'lead', cartella: base, base: nb,
+                 createdAt: Date.now(), versione: rec.updatedAt, impronta: impronta(S), files: files, tentativi: 0 };
+    if (scelta && scelta.modo === 'aggiorna' && scelta.piano && scelta.piano.aggiorna) voce.aggiorna = scelta.piano.aggiorna;   // «correggo quello»
+    return db().put('outbox', voce).then(function () {
+      return DFDropbox.aggiornaInvio(rec.id, { stato: 'in_coda', richiestoIl: Date.now(), cartella: base, errore: null });
     });
   });
 }
@@ -1998,10 +2025,10 @@ $('#btnDropbox').onclick = function () {
   var btn = this;
   controlla('dropbox').then(function (ok) {
     if (!ok) return;
-    return scegliDestinazione().then(function (si) {
-      if (!si) return;
+    return scegliDestinazione().then(function (si) { return si ? decidiInvio() : null; }).then(function (scelta) {
+      if (!scelta) return;
       var libera = occupa(btn, 'Preparo…');
-      return salvaInRubrica().then(salvaOra).then(mettiInCoda).then(function () {
+      return salvaInRubrica().then(salvaOra).then(function () { if (scelta.modo === 'altro') return separaRilievo(); }).then(function () { return mettiInCoda(scelta); }).then(function () {
         libera(); aggiornaBadge(); aggiornaRiepilogoStato(); chiediSyncInBackground();
         return DFDropbox.collegato().then(function (coll) {
           if (!coll) {
@@ -2016,7 +2043,7 @@ $('#btnDropbox').onclick = function () {
             if (!r.errore) {
               // se la macchina è stata avvisata (solo lead) lo si dice, in una riga
               return db().get('invii', rec.id).then(function (iv) { return iv; }, function () { return null; }).then(function (iv) {
-                avviso('Salvato su Dropbox ✓ ' + cartellaDestinazione().split('/').slice(-1)[0] + (macchinaAvvisata(iv) ? ' · Preventivo: la macchina ci lavora' : ''), 'ok', macchinaAvvisata(iv) ? 5000 : 3500);
+                avviso('Salvato su Dropbox ✓ ' + cartellaDestinazione().split('/').slice(-1)[0] + numeroRilievo(iv) + (macchinaAvvisata(iv) ? ' · Preventivo: la macchina ci lavora' : ''), 'ok', (macchinaAvvisata(iv) || numeroRilievo(iv)) ? 5000 : 3500);
               });
             }
             if (r.codice === 'rete') avviso('Linea debole: resta in coda e riprovo da solo', 'offline', 4500);
@@ -2072,7 +2099,7 @@ function apriArchivio() {
         var npos = (d.items || []).length, npz = (d.items || []).reduce(function (t, it) { return t + pz(it); }, 0);
         return '<div class="riga-r' + (corr ? ' corrente' : '') + '"><div><h3>' + esc(d.cliente || 'Senza nome') + '</h3><p>' + esc(dataIt(d.data)) + ' · ' + npos + ' pos. · ' + npz + ' pz' +
           (d.rilevatore ? ' · ' + esc(d.rilevatore) : '') + (corr ? ' · <b>aperto adesso</b>' : '') + '</p>' +
-          (inv[x.id] && inv[x.id].stato === 'inviato' && inv[x.id].cartella ? '<p>' + ic('cartella', 'ico-s') .replace('class="ico ico-s"', 'class="ico ico-s" style="display:inline;vertical-align:-3px;width:13px;height:13px"') + ' ' + esc(inv[x.id].cartella.split('/').slice(-2).join('/')) + '</p>' : '') +
+          (inv[x.id] && inv[x.id].stato === 'inviato' && inv[x.id].cartella ? '<p>' + ic('cartella', 'ico-s') .replace('class="ico ico-s"', 'class="ico ico-s" style="display:inline;vertical-align:-3px;width:13px;height:13px"') + ' ' + esc(inv[x.id].cartella.split('/').slice(-2).join('/') + numeroRilievo(inv[x.id])) + '</p>' : '') +
           '</div><span class="tag ' + s.cls + '">' + esc(s.breve) + '</span>' +
           (inv[x.id] && inv[x.id].stato === 'errore' && inv[x.id].errore ? '<p class="errore">' + esc(inv[x.id].errore) + '</p>' : '') +
           '<div class="azioni-r">' + (corr ? '' : '<button class="btn btn-secondary btn-piccolo" type="button" data-apri="' + x.id + '">Apri</button>') +
