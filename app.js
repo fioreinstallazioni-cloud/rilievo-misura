@@ -9,7 +9,7 @@
 (function () {
 'use strict';
 
-var VERSIONE_APP = '3.7.0';
+var VERSIONE_APP = '3.8.0';
 var BASE_PREDEFINITA = '/Ufficio/COMMESSE/Commesse Installazioni 2026';
 var COMMESSE_PREDEFINITE = [
   'C47-SIRYUS SRL', 'C46-Mes group', 'C45-Tonino Russo', 'C44-Teatro Bracco', 'C35-Tecno3-Telai',
@@ -34,8 +34,9 @@ var OPZIONI = {
     'Z con falda da 50', 'T ai quattro lati', 'Z esterno L interno', 'Distanziale a C 100mm', 'Distanziale a C 120mm', 'Falso telaio', 'Da decidere col cliente ?'],
   /* MAR45: le due ante che usiamo (Davide, 01/12/2026) */
   anta: ['Z in filo (L in filo)', 'Monti', 'Da decidere col cliente ?'],
-  /* guide tapparella: sì/no e modello, codici FP PRO serie MA_COM (Davide, 01/12/2026) */
-  guide: ['No', 'Sì · 18062 (la solita)', 'Sì · 18050', 'Sì · 18061', 'Sì · 61106 guida avvolgibile', 'Sì · modello da decidere', 'Da decidere col cliente ?'],
+  /* guide tapparella: si chiamano per spessore, mai per codice (Davide, 01/12/2026). In FP PRO: da 58 = 18062,
+     da 35 = 18050, da 90 = 18061, avvolgibile = 61106 (serie MA_COM). Una guida per tutta la commessa. */
+  guide: ['No', 'Guida da 58 (la solita)', 'Guida da 35', 'Guida da 90', 'Guida avvolgibile', 'Sì · modello da decidere', 'Da decidere col cliente ?'],
   apertura: ['1 anta DX', '1 anta SX', '2 ante', '3 ante', 'Anta-ribalta DX', 'Anta-ribalta SX', '2 ante + ribalta', 'Spingere DX', 'Spingere SX',
     'Tirare DX', 'Tirare SX', 'Fisso', 'Scorrevole', 'Vasistas'],
   modelloPorta: ['1 anta', '2 ante', '2 ante asimmetriche', '1 anta + sopralluce', '2 ante + sopralluce', '2 ante asimmetriche + sopralluce',
@@ -877,7 +878,10 @@ document.addEventListener('click', function (e) {
 function confermaTogli(cosa) { return conferma('Togliere ' + cosa + '?', 'Non si può recuperare.', 'Togli'); }
 
 $('#btnAggiungi').onclick = function () {
-  S.items.push(posizioneVuota()); salvaPresto(); disegnaPosizioni();
+  var nuova = posizioneVuota();
+  // la guida tapparella si sceglie per tutta la commessa (Davide, 01/12/2026): la nuova posizione prende l'ultima scelta
+  for (var g = S.items.length - 1; g >= 0; g--) { if (/^(guida|sì)/i.test(S.items[g].guide || '')) { nuova.guide = S.items[g].guide; break; } }
+  S.items.push(nuova); salvaPresto(); disegnaPosizioni();
   var ult = $('[data-pos="' + (S.items.length - 1) + '"]');
   if (ult) { ult.scrollIntoView({ behavior: 'smooth', block: 'start' }); setTimeout(function () { var f = ult.querySelector('input'); if (f) f.focus({ preventScroll: true }); }, 450); }
 };

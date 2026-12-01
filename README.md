@@ -24,6 +24,14 @@ blu DF `#2F6FD0`).
 - **PDF** crea un vero file PDF (anche offline) da condividere su WhatsApp/email o salvare.
 - Tasto «indietro» del telefono: chiude la finestra aperta invece di uscire dall'app.
 
+## Novità della 3.8.0: guide tapparella per spessore
+
+Davide, 01/12/2026: le guide non si chiamano per codice ma per spessore. Il campo «Guide tapparella» ora offre
+«Guida da 58 (la solita)», «Guida da 35», «Guida da 90», «Guida avvolgibile», «Sì · modello da decidere»,
+«Da decidere col cliente ?» e «No». La guida si sceglie per tutta la commessa: una posizione nuova prende la
+guida dell'ultima posizione che ce l'ha (si cambia a mano se quell'infisso è diverso). I rilievi vecchi col codice
+(«Sì · 18050») restano validi: la scheda di FP PRO li legge tutti e due.
+
 ## Novità della 3.7.0: tipo di anta, telaio e guide tapparella per FP PRO
 
 Davide, 01/12/2026: per fare le liste ordini con FP PRO serve sapere quale anta e quale telaio. Nei serramenti:
@@ -186,7 +194,7 @@ A gennaio cambia l'anno della cartella in *Impostazioni → Cartella delle comme
 ## Pubblicare una versione nuova
 
 I file dell'app restano in copia sul telefono: perché i telefoni prendano la versione nuova bisogna
-cambiare il numero di versione **in tutti questi punti** (cerca il numero di adesso, `3.7.0`):
+cambiare il numero di versione **in tutti questi punti** (cerca il numero di adesso, `3.8.0`):
 
 - `sw.js` → `VERSIONE` e i `?v=` nella lista `FILE_APP` e in `importScripts`
 - `index.html` → i `?v=` di `app.css`, `dbx.js`, `tecnico.js`, `app.js`
