@@ -35,7 +35,7 @@ var OPZIONI = {
   /* MAR45: le due ante che usiamo (Davide, 01/12/2026) */
   anta: ['Z in filo (L in filo)', 'Monti', 'Da decidere col cliente ?'],
   /* guide tapparella: sì/no e modello, codici FP PRO serie MA_COM (Davide, 01/12/2026) */
-  guide: ['No', 'Sì · 18050', 'Sì · 18061', 'Sì · 18062', 'Sì · 61106 guida avvolgibile', 'Sì · modello da decidere', 'Da decidere col cliente ?'],
+  guide: ['No', 'Sì · 18062 (la solita)', 'Sì · 18050', 'Sì · 18061', 'Sì · 61106 guida avvolgibile', 'Sì · modello da decidere', 'Da decidere col cliente ?'],
   apertura: ['1 anta DX', '1 anta SX', '2 ante', '3 ante', 'Anta-ribalta DX', 'Anta-ribalta SX', '2 ante + ribalta', 'Spingere DX', 'Spingere SX',
     'Tirare DX', 'Tirare SX', 'Fisso', 'Scorrevole', 'Vasistas'],
   modelloPorta: ['1 anta', '2 ante', '2 ante asimmetriche', '1 anta + sopralluce', '2 ante + sopralluce', '2 ante asimmetriche + sopralluce',

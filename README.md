@@ -34,7 +34,7 @@ Davide, 01/12/2026: per fare le liste ordini con FP PRO serve sapere quale anta 
 Il campo `anta` va nel `dati_….json` e nel PDF; la scheda `FP PRO/ordini/rilievo-a-fppro.py` lo legge e sceglie la
 tipologia DF di FP PRO, o fa la domanda se manca.
 - **Guide tapparella** (campo nuovo, obbligatorio nei serramenti, facoltativo nelle verande): «No», oppure «Sì» col
-  modello (codici FP PRO della serie MA_COM: 18050, 18061, 18062, 61106 guida avvolgibile), «Sì · modello da decidere»
+  modello (codici FP PRO della serie MA_COM: 18062, la solita, poi 18050, 18061, 61106 guida avvolgibile), «Sì · modello da decidere»
   o «Da decidere col cliente ?». Va nel JSON come `guide` e nel PDF; in FP PRO la guida si mette sui montanti del telaio
   (C55 Pierno, 18050).
 
