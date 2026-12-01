@@ -9,7 +9,7 @@
 (function () {
 'use strict';
 
-var VERSIONE_APP = '3.8.0';
+var VERSIONE_APP = '3.8.1';
 var BASE_PREDEFINITA = '/Ufficio/COMMESSE/Commesse Installazioni 2026';
 var COMMESSE_PREDEFINITE = [
   'C47-SIRYUS SRL', 'C46-Mes group', 'C45-Tonino Russo', 'C44-Teatro Bracco', 'C35-Tecno3-Telai',
@@ -35,8 +35,8 @@ var OPZIONI = {
   /* MAR45: le due ante che usiamo (Davide, 01/12/2026) */
   anta: ['Z in filo (L in filo)', 'Monti', 'Da decidere col cliente ?'],
   /* guide tapparella: si chiamano per spessore, mai per codice (Davide, 01/12/2026). In FP PRO: da 58 = 18062,
-     da 35 = 18050, da 90 = 18061, avvolgibile = 61106 (serie MA_COM). Una guida per tutta la commessa. */
-  guide: ['No', 'Guida da 58 (la solita)', 'Guida da 35', 'Guida da 90', 'Guida avvolgibile', 'Sì · modello da decidere', 'Da decidere col cliente ?'],
+     da 35 = 18050, da 88 = 18061, da 79 con zanzariera = 61106 (serie MA_COM). Una guida per tutta la commessa. */
+  guide: ['No', 'Guida da 58 (la solita)', 'Guida da 35', 'Guida da 88', 'Guida da 79 con zanzariera', 'Sì · modello da decidere', 'Da decidere col cliente ?'],
   apertura: ['1 anta DX', '1 anta SX', '2 ante', '3 ante', 'Anta-ribalta DX', 'Anta-ribalta SX', '2 ante + ribalta', 'Spingere DX', 'Spingere SX',
     'Tirare DX', 'Tirare SX', 'Fisso', 'Scorrevole', 'Vasistas'],
   modelloPorta: ['1 anta', '2 ante', '2 ante asimmetriche', '1 anta + sopralluce', '2 ante + sopralluce', '2 ante asimmetriche + sopralluce',
@@ -197,6 +197,8 @@ function normalizza(s) {
     if (!Array.isArray(it.foto)) it.foto = it.foto ? [it.foto] : [];
     if (!it.cas || typeof it.cas !== 'object') it.cas = clona(def.cas);
     Object.keys(def.cas).forEach(function (k) { if (it.cas[k] === undefined) it.cas[k] = clona(def.cas[k]); });
+    if (it.guide === 'Guida da 90') it.guide = 'Guida da 88'; // 3.8.0: nomi corretti da Davide il 01/12/2026
+    if (it.guide === 'Guida avvolgibile') it.guide = 'Guida da 79 con zanzariera';
     if (!it.cas.L_spigoli && it.cas.L) it.cas.L_spigoli = it.cas.L;
     if (!it.cas.P_dx && it.cas.P) it.cas.P_dx = it.cas.P;
     if (!Array.isArray(it.cas.foto)) it.cas.foto = it.cas.foto ? [it.cas.foto] : [];
