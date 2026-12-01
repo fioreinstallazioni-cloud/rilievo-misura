@@ -24,6 +24,16 @@ blu DF `#2F6FD0`).
 - **PDF** crea un vero file PDF (anche offline) da condividere su WhatsApp/email o salvare.
 - Tasto «indietro» del telefono: chiude la finestra aperta invece di uscire dall'app.
 
+## Novità della 3.7.0: tipo di anta e di telaio per FP PRO
+
+Davide, 01/12/2026: per fare le liste ordini con FP PRO serve sapere quale anta e quale telaio. Nei serramenti:
+- **Telaio** ha in più «L media» (quella che usiamo di solito, C26 Palmentieri), «L piccola» (a terra come
+  listello per ribassare) e «Da decidere col cliente ?»;
+- **Tipo di anta** (campo nuovo, obbligatorio con la serie MAR45): «Z in filo (L in filo)» come C34 Caruso,
+  «Monti» come C26 Palmentieri, oppure «Da decidere col cliente ?».
+Il campo `anta` va nel `dati_….json` e nel PDF; la scheda `FP PRO/ordini/rilievo-a-fppro.py` lo legge e sceglie la
+tipologia DF di FP PRO, o fa la domanda se manca.
+
 ## Novità della 3.6.0: un secondo rilievo non sovrascrive più il primo
 
 Il 27/11/2026 un rilievo già salvato è stato cambiato e rimandato, e su Dropbox ha preso il posto del primo
@@ -172,7 +182,7 @@ A gennaio cambia l'anno della cartella in *Impostazioni → Cartella delle comme
 ## Pubblicare una versione nuova
 
 I file dell'app restano in copia sul telefono: perché i telefoni prendano la versione nuova bisogna
-cambiare il numero di versione **in tutti questi punti** (cerca il numero di adesso, `3.6.0`):
+cambiare il numero di versione **in tutti questi punti** (cerca il numero di adesso, `3.7.0`):
 
 - `sw.js` → `VERSIONE` e i `?v=` nella lista `FILE_APP` e in `importScripts`
 - `index.html` → i `?v=` di `app.css`, `dbx.js`, `tecnico.js`, `app.js`

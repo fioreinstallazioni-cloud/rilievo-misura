@@ -9,7 +9,7 @@
 (function () {
 'use strict';
 
-var VERSIONE_APP = '3.6.0';
+var VERSIONE_APP = '3.7.0';
 var BASE_PREDEFINITA = '/Ufficio/COMMESSE/Commesse Installazioni 2026';
 var COMMESSE_PREDEFINITE = [
   'C47-SIRYUS SRL', 'C46-Mes group', 'C45-Tonino Russo', 'C44-Teatro Bracco', 'C35-Tecno3-Telai',
@@ -30,8 +30,10 @@ var OPZIONI = {
     'Effetto legno Rovere', 'Grezzo'],
   vetri: ['Vetrocamera 4/12/4 standard', 'Vetrocamera 4/12/4C', 'Basso emissivo', 'Satinato', 'Stratificato/Antinfortunio', 'Acustico',
     'Triplo vetro', 'Pannello cieco', 'Lamiera', 'Senza vetro'],
-  telaio: ['Su controtelaio esistente', 'Nuovo controtelaio singolo', 'Nuovo controtelaio doppio', 'A muro', 'L', 'Z', 'Z con falda da 40',
-    'Z con falda da 50', 'T ai quattro lati', 'Z esterno L interno', 'Distanziale a C 100mm', 'Distanziale a C 120mm', 'Falso telaio'],
+  telaio: ['Su controtelaio esistente', 'Nuovo controtelaio singolo', 'Nuovo controtelaio doppio', 'A muro', 'L media', 'L piccola', 'L', 'Z', 'Z con falda da 40',
+    'Z con falda da 50', 'T ai quattro lati', 'Z esterno L interno', 'Distanziale a C 100mm', 'Distanziale a C 120mm', 'Falso telaio', 'Da decidere col cliente ?'],
+  /* MAR45: le due ante che usiamo (Davide, 01/12/2026) */
+  anta: ['Z in filo (L in filo)', 'Monti', 'Da decidere col cliente ?'],
   apertura: ['1 anta DX', '1 anta SX', '2 ante', '3 ante', 'Anta-ribalta DX', 'Anta-ribalta SX', '2 ante + ribalta', 'Spingere DX', 'Spingere SX',
     'Tirare DX', 'Tirare SX', 'Fisso', 'Scorrevole', 'Vasistas'],
   modelloPorta: ['1 anta', '2 ante', '2 ante asimmetriche', '1 anta + sopralluce', '2 ante + sopralluce', '2 ante asimmetriche + sopralluce',
@@ -163,7 +165,7 @@ function nuoviDati(rilevatore) {
     data: oggiISO(), rilevatore: rilevatore || '', destType: 'lead', destCommessa: '', items: [] };
 }
 function posizioneVuota() {
-  return { pos: '', tipologia: '', serie: '', colore: '', vetri: '', telaio: '', apertura: '',
+  return { pos: '', tipologia: '', serie: '', colore: '', vetri: '', telaio: '', anta: '', apertura: '',
     hmaniglia: '', L: '', H: '', P: '', PZ: '1', nota: '', cassonetto: 'no', _confirm: true, soloRiparazione: false,
     misuraLuce: false, L_luce: '', H_luce: '', controtelaio: false, coprifili: false,
     tipoMisura: '', tipoMisuraAltro: '',
@@ -448,6 +450,8 @@ function campoTesto(it, i, f, label, req, ph, cls) {
   return '<div class="campo' + (cls ? ' ' + cls : '') + '"><label for="' + idc(i, f) + '">' + label + reqMark(req) + '</label>' +
     '<input id="' + idc(i, f) + '" data-f="' + f + '" data-i="' + i + '" value="' + esc(it[f]) + '"' + (ph ? ' placeholder="' + esc(ph) + '"' : '') + ' autocomplete="off"></div>';
 }
+/* Tipo di anta e di telaio servono a FP PRO per gli ordini: con la MAR45 si sceglie, o «Da decidere col cliente ?» (Davide, 01/12/2026) */
+function anteMar45(it) { return /MAR45/i.test(it.serie || '') && !/persiana/i.test(it.serie || ''); }
 function campoLista(it, i, f, label, chiave, req, ph, attr) {
   var k = chiave === 'dl' ? f : chiave;
   return '<div class="campo"' + (attr || '') + '><label for="' + idc(i, f) + '">' + label + reqMark(req) + '</label><div class="combo">' +
@@ -552,7 +556,7 @@ function campiPosizione(it, i) {
 
   if (cat === 'serramento') {
     h += dett + '<div class="campi">' + campoLista(it, i, 'serie', 'Serie / materiale', 'dl', rF) + campoLista(it, i, 'colore', 'Colore', 'dl', rF) +
-      campoLista(it, i, 'vetri', 'Vetri', 'dl', rF) + campoLista(it, i, 'telaio', 'Telaio', 'dl', rF) + campoLista(it, i, 'apertura', 'Apertura', 'dl', rF) + hman(rq) +
+      campoLista(it, i, 'vetri', 'Vetri', 'dl', rF) + campoLista(it, i, 'telaio', 'Telaio', 'dl', rF) + campoLista(it, i, 'anta', 'Tipo di anta', 'dl', anteMar45(it) ? rF : 0) + campoLista(it, i, 'apertura', 'Apertura', 'dl', rF) + hman(rq) +
       campoSel(it, i, 'cassonetto', 'Cassonetto', SI_NO, rq) + '</div>' +
       '<div class="scelte" style="margin-top:12px">' + chip(it, i, 'controtelaio', 'Controtelaio presente') + chip(it, i, 'coprifili', 'Carter / coprifili') + '</div>' +
       (it.cassonetto === 'si' ? bloccoCassonetto(it, i, rF) : '');
@@ -779,6 +783,7 @@ document.addEventListener('input', function (e) {
     }
     if (t.dataset.f === 'modelloPorta') { var vb = $('[data-sub="' + i + '"] [data-vetri-bl]'); if (vb) vb.hidden = !vetriBlindata(it); }
     if (t.dataset.f === 'tipologia' && categoria(t.value) !== prima) ridisegnaCampi(i);
+    if (t.dataset.f === 'serie') { var al = $('label[for="' + idc(i, 'anta') + '"]'); if (al) al.innerHTML = 'Tipo di anta' + reqMark(anteMar45(it) && !(categoria(it.tipologia) === 'varie' || it.soloRiparazione) ? 1 : 0); }
     aggiornaTestaPos(i);
     salvaPresto();
   } else if (t.dataset.cf !== undefined) {
@@ -1521,7 +1526,7 @@ $('#edModelli').onclick = function () {
 
 /* ── Controllo dei campi obbligatori ─────────────────────────────────── */
 var ETICHETTE = { pos: 'Locale', tipologia: 'Tipologia', L: 'Larghezza L', H: 'Altezza H', P: 'Profondità P', PZ: 'Pezzi',
-  L_luce: 'L luce', H_luce: 'H luce', serie: 'Serie / materiale', colore: 'Colore', vetri: 'Vetri / pannelli', telaio: 'Telaio', apertura: 'Apertura',
+  L_luce: 'L luce', H_luce: 'H luce', serie: 'Serie / materiale', colore: 'Colore', vetri: 'Vetri / pannelli', telaio: 'Telaio', anta: 'Tipo di anta', apertura: 'Apertura',
   hmaniglia: 'H maniglia', modelloPorta: 'Modello', modelloSerratura: 'Modello serratura', manigliaInt: 'Maniglia interna', manigliaEst: 'Maniglia esterna',
   pannelloEstColore: 'Colore pannello esterno', pannelloIntColore: 'Colore pannello interno', coloreFerrInt: 'Colore ferramenta interna',
   coloreFerrEst: 'Colore ferramenta esterna', L_spigoli: 'Cassonetto: L spigoli', L_infisso: 'Cassonetto: L infisso', P_dx: 'Cassonetto: profondità DX',
@@ -1543,7 +1548,7 @@ function controllaCampi() {
     var cat = categoria(it.tipologia), opz = cat === 'varie' || !!it.soloRiparazione;
     var req = ['pos', 'tipologia', 'PZ'];
     if (!opz) {
-      if (cat === 'serramento') req = req.concat(['L', 'H', 'serie', 'colore', 'vetri', 'telaio', 'apertura', 'hmaniglia']);
+      if (cat === 'serramento') req = req.concat(['L', 'H', 'serie', 'colore', 'vetri', 'telaio', 'apertura', 'hmaniglia'], anteMar45(it) ? ['anta'] : []);
       else if (cat === 'veranda') req = req.concat(['L', 'H', 'serie', 'colore', 'vetri', 'telaio', 'apertura']);
       else if (cat === 'mobili_alluminio') req = req.concat(['L', 'H', 'P', 'serie', 'colore', 'vetri', 'apertura', 'hmaniglia']);
       else if (cat === 'porta_blindata' || cat === 'porta_ferro') {
@@ -1614,7 +1619,7 @@ function specifiche(it) {
   if (it.tipoMisura) add('Tipo misura', it.tipoMisura === 'altro' ? (it.tipoMisuraAltro || 'Altro') : TESTO_MISURA[it.tipoMisura]);
   if (it.misuraLuce && (it.L_luce || it.H_luce)) add('Misura luce', (it.L_luce || '-') + ' × ' + (it.H_luce || '-') + ' mm');
   if (it.soloRiparazione) add('Intervento', 'Solo riparazione / parziale');
-  add('Modello', it.modelloPorta); add('Serie', it.serie); add('Colore', it.colore); add('Vetri/Pannelli', it.vetri); add('Telaio', it.telaio);
+  add('Modello', it.modelloPorta); add('Serie', it.serie); add('Colore', it.colore); add('Vetri/Pannelli', it.vetri); add('Telaio', it.telaio); add('Anta', it.anta);
   if (it.controtelaio) add('Controtelaio', 'Sì');
   add('Apertura', it.apertura); add('H maniglia', it.hmaniglia); add('Tipo maniglia', it.tipoManiglia); add('Mensole', it.mensole);
   if (cat === 'mobili_alluminio') { add('Fondo', it.fondo === 'si' ? 'Sì' : 'No'); add('Tetto', it.tetto === 'si' ? 'Sì' : 'No'); }
