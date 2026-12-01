@@ -24,7 +24,7 @@ blu DF `#2F6FD0`).
 - **PDF** crea un vero file PDF (anche offline) da condividere su WhatsApp/email o salvare.
 - Tasto «indietro» del telefono: chiude la finestra aperta invece di uscire dall'app.
 
-## Novità della 3.7.0: tipo di anta e di telaio per FP PRO
+## Novità della 3.7.0: tipo di anta, telaio e guide tapparella per FP PRO
 
 Davide, 01/12/2026: per fare le liste ordini con FP PRO serve sapere quale anta e quale telaio. Nei serramenti:
 - **Telaio** ha in più «L media» (quella che usiamo di solito, C26 Palmentieri), «L piccola» (a terra come
@@ -33,6 +33,10 @@ Davide, 01/12/2026: per fare le liste ordini con FP PRO serve sapere quale anta 
   «Monti» come C26 Palmentieri, oppure «Da decidere col cliente ?».
 Il campo `anta` va nel `dati_….json` e nel PDF; la scheda `FP PRO/ordini/rilievo-a-fppro.py` lo legge e sceglie la
 tipologia DF di FP PRO, o fa la domanda se manca.
+- **Guide tapparella** (campo nuovo, obbligatorio nei serramenti, facoltativo nelle verande): «No», oppure «Sì» col
+  modello (codici FP PRO della serie MA_COM: 18050, 18061, 18062, 61106 guida avvolgibile), «Sì · modello da decidere»
+  o «Da decidere col cliente ?». Va nel JSON come `guide` e nel PDF; in FP PRO la guida si mette sui montanti del telaio
+  (C55 Pierno, 18050).
 
 ## Novità della 3.6.0: un secondo rilievo non sovrascrive più il primo
 
